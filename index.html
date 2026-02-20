@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日程カレンダー生成ツール</title>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@300;400;500;700;800&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        :root {
+            --bg: #fef6ff;
+            --surface: #ffffff;
+            --card: #ffffff;
+            --border: #f0d4f7;
+            --primary: #c084fc;
+            --primary-dark: #a855f7;
+            --accent: #f472b6;
+            --accent-light: #fce7f3;
+            --text: #4a3560;
+            --text-muted: #9a85ad;
+            --danger: #fb7185;
+            --success: #34d399;
+            --warning: #fbbf24;
+            --mint: #a7f3d0;
+            --sky: #bae6fd;
+        }
+
+        body {
+            font-family: 'M PLUS Rounded 1c', 'Noto Sans JP', sans-serif;
+            background: linear-gradient(135deg, #fdf2f8 0%, #f5f0ff 40%, #ecfdf5 100%);
+            background-attachment: fixed;
+            color: var(--text);
+            min-height: 100vh;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background:
+                radial-gradient(circle at 15% 20%, rgba(244, 114, 182, .08) 0%, transparent 50%),
+                radial-gradient(circle at 85% 80%, rgba(192, 132, 252, .08) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(167, 243, 208, .06) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 28px 20px;
+            position: relative;
+            z-index: 1
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 28px
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: var(--primary-dark);
+            text-shadow: 0 2px 8px rgba(168, 85, 247, .12);
+        }
+
+        .header h1 .emoji {
+            font-size: 2rem;
+            display: inline-block;
+            animation: bounce 2s ease infinite
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: .88rem;
+            margin-top: 4px;
+            font-weight: 400
+        }
+
+        @keyframes bounce {
+
+            0%,
+            100% {
+                transform: translateY(0)
+            }
+
+            50% {
+                transform: translateY(-4px)
+            }
+        }
+
+        /* Cards */
+        .card {
+            background: var(--card);
+            border: 1.5px solid var(--border);
+            border-radius: 20px;
+            padding: 24px;
+            margin-bottom: 18px;
+            box-shadow: 0 2px 16px rgba(168, 85, 247, .06), 0 1px 4px rgba(0, 0, 0, .03);
+            transition: transform .2s, box-shadow .2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 28px rgba(168, 85, 247, .1), 0 2px 8px rgba(0, 0, 0, .04);
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--primary-dark);
+        }
+
+        .card-title .icon {
+            font-size: 1.3rem
+        }
+
+        /* Upload zone */
+        .upload-zone {
+            border: 2.5px dashed #e0bfe8;
+            border-radius: 16px;
+            padding: 32px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all .3s;
+            position: relative;
+            background: linear-gradient(135deg, #fdf2f8, #faf5ff);
+        }
+
+        .upload-zone:hover,
+        .upload-zone.dragover {
+            border-color: var(--primary);
+            background: linear-gradient(135deg, #fce7f3, #f3e8ff);
+            transform: scale(1.01);
+        }
+
+        .upload-zone input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer
+        }
+
+        .upload-zone .icon {
+            font-size: 2.6rem;
+            margin-bottom: 8px;
+            display: block
+        }
+
+        .upload-zone p {
+            color: var(--text-muted);
+            font-size: .85rem;
+            line-height: 1.6
+        }
+
+        .upload-zone .filename {
+            color: var(--primary-dark);
+            font-weight: 700;
+            font-size: .95rem;
+            margin-top: 10px;
+            background: linear-gradient(135deg, var(--accent-light), #f3e8ff);
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 20px;
+        }
+
+        /* Form */
+        .form-row {
+            display: flex;
+            gap: 14px;
+            margin-bottom: 14px;
+            flex-wrap: wrap
+        }
+
+        .form-group {
+            flex: 1;
+            min-width: 180px
+        }
+
+        .form-group label {
+            display: block;
+            font-size: .8rem;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 11px 14px;
+            background: #faf5ff;
+            border: 1.5px solid var(--border);
+            border-radius: 12px;
+            color: var(--text);
+            font-size: .9rem;
+            font-family: inherit;
+            outline: none;
+            transition: all .2s;
+        }
+
+        .form-group input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(192, 132, 252, .15);
+            background: #fff;
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 12px 28px;
+            border: none;
+            border-radius: 14px;
+            font-family: inherit;
+            font-size: .9rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all .25s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #c084fc, #f472b6);
+            color: #fff;
+            box-shadow: 0 3px 12px rgba(192, 132, 252, .3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 20px rgba(192, 132, 252, .4);
+        }
+
+        .btn-primary:disabled {
+            opacity: .35;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #34d399, #06b6d4);
+            color: #fff;
+            box-shadow: 0 3px 12px rgba(52, 211, 153, .3);
+        }
+
+        .btn-success:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 20px rgba(52, 211, 153, .4);
+        }
+
+        .btn-success:disabled {
+            opacity: .35;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 14px;
+            justify-content: center;
+            margin: 20px 0;
+            flex-wrap: wrap
+        }
+
+        /* Preview blocks */
+        .preview-blocks {
+            display: flex;
+            flex-direction: column;
+            gap: 8px
+        }
+
+        .block-item {
+            background: linear-gradient(135deg, #faf5ff, #fdf2f8);
+            border: 1.5px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: .85rem;
+            animation: popIn .35s ease forwards;
+            opacity: 0;
+        }
+
+        .block-item .label {
+            font-weight: 700;
+            color: var(--primary-dark);
+            background: linear-gradient(135deg, #e9d5ff, #fce7f3);
+            padding: 3px 12px;
+            border-radius: 10px;
+            font-size: .8rem;
+        }
+
+        .block-item .dates {
+            color: var(--text-muted);
+            font-size: .82rem
+        }
+
+        @keyframes popIn {
+            0% {
+                opacity: 0;
+                transform: scale(.95) translateY(5px)
+            }
+
+            100% {
+                opacity: 1;
+                transform: scale(1) translateY(0)
+            }
+        }
+
+        /* Sheet list */
+        .sheet-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px
+        }
+
+        .sheet-tag {
+            background: linear-gradient(135deg, #f3e8ff, #fce7f3);
+            border: 1.5px solid var(--border);
+            border-radius: 20px;
+            padding: 6px 16px;
+            font-size: .82rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .sheet-tag .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success)
+        }
+
+        .sheet-tag.new .dot {
+            background: var(--accent)
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 14px 22px;
+            border-radius: 14px;
+            font-size: .85rem;
+            font-weight: 600;
+            color: #fff;
+            z-index: 999;
+            animation: toastIn .4s cubic-bezier(.34, 1.56, .64, 1);
+            max-width: 360px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+        }
+
+        .toast.success {
+            background: linear-gradient(135deg, #34d399, #06b6d4)
+        }
+
+        .toast.error {
+            background: linear-gradient(135deg, #fb7185, #f472b6)
+        }
+
+        .toast.info {
+            background: linear-gradient(135deg, #c084fc, #818cf8)
+        }
+
+        @keyframes toastIn {
+            0% {
+                opacity: 0;
+                transform: translateY(30px) scale(.9)
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1)
+            }
+        }
+
+        /* Empty state */
+        .empty {
+            text-align: center;
+            padding: 24px;
+            color: var(--text-muted);
+            font-size: .85rem
+        }
+
+        /* Responsive */
+        @media(max-width:600px) {
+            .container {
+                padding: 16px 12px
+            }
+
+            .card {
+                padding: 18px
+            }
+
+            .form-row {
+                flex-direction: column
+            }
+
+            .header h1 {
+                font-size: 1.4rem
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><span class="emoji">🌸</span> 日程カレンダー生成ツール</h1>
+            <p class="subtitle">✨ Excelファイルに新しい日程表タブを追加します</p>
+        </div>
+
+        <!-- File Upload -->
+        <div class="card">
+            <div class="card-title"><span class="icon">�</span>Excelファイル</div>
+            <div class="upload-zone" id="uploadZone">
+                <input type="file" id="fileInput" accept=".xlsx,.xls">
+                <span class="icon">☁️</span>
+                <p>ここにファイルをドラッグ＆ドロップ<br>またはクリックして選択してね 💕</p>
+                <div class="filename" id="fileName" style="display:none"></div>
+            </div>
+            <div style="text-align:center; margin-top:12px;">
+                <a href="#" id="downloadSample" style="color:#a855f7; font-size:.85rem; text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:4px; justify-content:center;">
+                    📥 サンプルExcelファイルをダウンロード
+                </a>
+                <div style="font-size:.75rem; color:#999; margin-top:4px;">
+                    生徒データを編集してからアップロードしてください
+                </div>
+            </div>
+        </div>
+
+        <!-- Date Range -->
+        <div class="card">
+            <div class="card-title"><span class="icon">�️</span>日付範囲設定</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>🔰 開始日（月曜日に自動調整）</label>
+                    <input type="date" id="startDate">
+                </div>
+                <div class="form-group">
+                    <label>🏁 終了日（日曜日に自動調整）</label>
+                    <input type="date" id="endDate">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>🏷️ シート名</label>
+                    <input type="text" id="sheetName" placeholder="例: 202602-04">
+                </div>
+            </div>
+        </div>
+
+        <!-- Preview -->
+        <div class="card">
+            <div class="card-title"><span class="icon">�</span>プレビュー</div>
+            <div id="preview" class="preview-blocks">
+                <div class="empty">📋 日付範囲を設定するとブロックが表示されます</div>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="btn-row">
+            <button class="btn btn-primary" id="addBtn" disabled onclick="addSheet()">🌟 タブを追加</button>
+            <button class="btn btn-success" id="downloadBtn" disabled onclick="downloadFile()">💾 ダウンロード</button>
+        </div>
+
+        <!-- Sheet List -->
+        <div class="card" id="sheetListCard" style="display:none">
+            <div class="card-title"><span class="icon">📋</span>シート一覧</div>
+            <div id="sheetList" class="sheet-list"></div>
+        </div>
+    </div>
+
+    <script>
+        // ===== State =====
+        let workbook = null;
+        let originalFileName = '日程カレンダー_2026.xlsx';
+        let addedSheets = [];
+
+        // ===== Constants =====
+        const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+        const PERIODS = [
+            { name: '第０講', time: '13:00-14:20' }, { name: '第1講', time: '14:30-15:50' },
+            { name: '第2講', time: '16:00-17:20' }, { name: '第3講', time: '17:30-18:50' },
+            { name: '第4講', time: '19:00-20:20' }, { name: '第5講', time: '20:30-21:50' }
+        ];
+        // Font matching original: ＭＳ Ｐゴシック
+        const FONT_NAME = 'ＭＳ Ｐゴシック';
+        // Border styles matching original
+        const B_MEDIUM = { style: 'medium' };
+        const B_MEDIUM_IDX = { style: 'medium', color: { indexed: 64 } };
+        const B_HAIR = { style: 'hair' };
+        const B_THIN_IDX = { style: 'thin', color: { indexed: 64 } };
+        // Colors
+        const COL_SAT = { argb: 'FF00B0F0' };  // Saturday: sky blue
+        const COL_SUN = { argb: 'FFFF0000' };  // Sunday: red
+        const COL_BLK = { theme: 1 };          // Default: black
+        const COL_HOLIDAY = { argb: 'FFFF0000' }; // Holiday: red (same as Sunday)
+
+        // ===== Japanese National Holidays 2025-2027 =====
+        const HOLIDAYS = {
+            // 2025年
+            '2025-01-01': '元日', '2025-01-13': '成人の日',
+            '2025-02-11': '建国記念の日', '2025-02-23': '天皇誕生日', '2025-02-24': '振替休日',
+            '2025-03-20': '春分の日',
+            '2025-04-29': '昭和の日',
+            '2025-05-03': '憲法記念日', '2025-05-04': 'みどりの日', '2025-05-05': 'こどもの日', '2025-05-06': '振替休日',
+            '2025-07-21': '海の日',
+            '2025-08-11': '山の日',
+            '2025-09-15': '敬老の日', '2025-09-23': '秋分の日',
+            '2025-10-13': 'スポーツの日',
+            '2025-11-03': '文化の日', '2025-11-23': '勤労感謝の日', '2025-11-24': '振替休日',
+            // 2026年
+            '2026-01-01': '元日', '2026-01-12': '成人の日',
+            '2026-02-11': '建国記念の日', '2026-02-23': '天皇誕生日',
+            '2026-03-20': '春分の日',
+            '2026-04-29': '昭和の日',
+            '2026-05-03': '憲法記念日', '2026-05-04': 'みどりの日', '2026-05-05': 'こどもの日', '2026-05-06': '振替休日',
+            '2026-07-20': '海の日',
+            '2026-08-11': '山の日',
+            '2026-09-21': '敬老の日', '2026-09-23': '秋分の日',
+            '2026-10-12': 'スポーツの日',
+            '2026-11-03': '文化の日', '2026-11-23': '勤労感謝の日',
+            // 2027年
+            '2027-01-01': '元日', '2027-01-11': '成人の日',
+            '2027-02-11': '建国記念の日', '2027-02-23': '天皇誕生日',
+            '2027-03-21': '春分の日', '2027-03-22': '振替休日',
+            '2027-04-29': '昭和の日',
+            '2027-05-03': '憲法記念日', '2027-05-04': 'みどりの日', '2027-05-05': 'こどもの日',
+            '2027-07-19': '海の日',
+            '2027-08-11': '山の日',
+            '2027-09-20': '敬老の日', '2027-09-23': '秋分の日',
+            '2027-10-11': 'スポーツの日',
+            '2027-11-03': '文化の日', '2027-11-23': '勤労感謝の日',
+        };
+
+        function isHoliday(date) {
+            const key = date.getUTCFullYear() + '-' +
+                String(date.getUTCMonth() + 1).padStart(2, '0') + '-' +
+                String(date.getUTCDate()).padStart(2, '0');
+            return HOLIDAYS[key] || null;
+        }
+
+        // ===== Sample Excel Download =====
+        const SAMPLE_XLSX_B64 = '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';
+
+        document.getElementById('downloadSample').addEventListener('click', function(e) {
+            e.preventDefault();
+            const byteChars = atob(SAMPLE_XLSX_B64);
+            const byteNumbers = new Array(byteChars.length);
+            for (let i = 0; i < byteChars.length; i++) {
+                byteNumbers[i] = byteChars.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            const blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '日程カレンダー_サンプル.xlsx';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('サンプルファイルをダウンロードしました 📥', 'success');
+        });
+
+        // ===== File Upload =====
+        const fileInput = document.getElementById('fileInput');
+        const uploadZone = document.getElementById('uploadZone');
+
+        uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover') });
+        uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+        uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]) });
+        fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]) });
+
+        async function loadFile(file) {
+            try {
+                workbook = new ExcelJS.Workbook();
+                const buf = await file.arrayBuffer();
+                await workbook.xlsx.load(buf);
+                originalFileName = file.name;
+                document.getElementById('fileName').textContent = '✅ ' + file.name + '（シート数: ' + workbook.worksheets.length + '）';
+                document.getElementById('fileName').style.display = 'block';
+                uploadZone.querySelector('.icon').textContent = '✅';
+                uploadZone.querySelector('p').textContent = 'ファイル読み込み完了';
+                addedSheets = [];
+                updateSheetList();
+                updateButtons();
+                showToast('ファイルを読み込みました', 'success');
+            } catch (err) {
+                showToast('ファイルの読み込みに失敗しました: ' + err.message, 'error');
+            }
+        }
+
+        // ===== Date Logic =====
+        const startInput = document.getElementById('startDate');
+        const endInput = document.getElementById('endDate');
+        const sheetNameInput = document.getElementById('sheetName');
+
+        // Default: next Monday from today
+        // Default: next Monday from today
+        const today = new Date();
+        // Use UTC for all date operations to avoid timezone-related 1-day offset in ExcelJS
+        let defStart = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+        const dsDow = defStart.getUTCDay();
+        defStart.setUTCDate(defStart.getUTCDate() + ((8 - dsDow) % 7 || 7));
+        startInput.value = fmtUTC(defStart);
+        let defEnd = new Date(defStart);
+        defEnd.setUTCDate(defEnd.getUTCDate() + 69);
+        endInput.value = fmtUTC(defEnd);
+
+        startInput.addEventListener('change', onDateChange);
+        endInput.addEventListener('change', onDateChange);
+        onDateChange();
+
+        function fmtUTC(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0') }
+
+        function adjustToMonday(d) { const day = d.getUTCDay(); if (day === 0) d.setUTCDate(d.getUTCDate() - 6); else if (day !== 1) d.setUTCDate(d.getUTCDate() - (day - 1)); return d }
+        function adjustToSunday(d) { const day = d.getUTCDay(); if (day !== 0) d.setUTCDate(d.getUTCDate() + (7 - day)); return d }
+
+        function parseDate(s) { const p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])) }
+
+        function onDateChange() {
+            if (!startInput.value || !endInput.value) return;
+            let s = parseDate(startInput.value), e = parseDate(endInput.value);
+            s = adjustToMonday(s); e = adjustToSunday(e);
+            startInput.value = fmtUTC(s); endInput.value = fmtUTC(e);
+            // Auto sheet name
+            const sm = s.getUTCFullYear() + String(s.getUTCMonth() + 1).padStart(2, '0');
+            const em = String(e.getUTCMonth() + 1).padStart(2, '0');
+            sheetNameInput.value = sm + '-' + em;
+            updatePreview(s, e);
+            updateButtons();
+        }
+
+        function getBlocks(start, end) {
+            const blocks = [];
+            let cur = new Date(start);
+            while (cur <= end) {
+                const bStart = new Date(cur);
+                const dates = [];
+                for (let d = 0; d < 14; d++) {
+                    const dt = new Date(cur); dt.setUTCDate(dt.getUTCDate() + d);
+                    if (dt > end) break;
+                    dates.push(new Date(dt));
+                }
+                if (dates.length > 0) blocks.push({ start: bStart, dates });
+                cur.setUTCDate(cur.getUTCDate() + 14);
+            }
+            return blocks;
+        }
+
+        function updatePreview(s, e) {
+            const blocks = getBlocks(s, e);
+            const container = document.getElementById('preview');
+            if (blocks.length === 0) { container.innerHTML = '<div class="empty">有効な日付範囲を設定してください</div>'; return }
+            container.innerHTML = blocks.map((b, i) => {
+                const last = b.dates[b.dates.length - 1];
+                // Find holidays in this block
+                const holidays = b.dates.map(d => isHoliday(d)).filter(Boolean);
+                const holidayInfo = holidays.length > 0 ? `　🎌 ${holidays.join('・')}` : '';
+                return `<div class="block-item" style="animation-delay:${i * 0.05}s">
+      <span class="label">ブロック${i + 1}</span>
+      <span class="dates">${b.start.getUTCMonth() + 1}/${b.start.getUTCDate()}(${DAY_NAMES[b.start.getUTCDay()]}) ～ ${last.getUTCMonth() + 1}/${last.getUTCDate()}(${DAY_NAMES[last.getUTCDay()]})　[${b.dates.length}日間]${holidayInfo}</span>
+    </div>`
+            }).join('');
+        }
+
+        // ===== Sheet Generation =====
+        async function addSheet() {
+            if (!workbook) { workbook = new ExcelJS.Workbook() }
+            const name = sheetNameInput.value.trim();
+            if (!name) { showToast('シート名を入力してください', 'error'); return }
+            if (workbook.getWorksheet(name)) { showToast('同名のシートが既に存在します', 'error'); return }
+
+            const s = parseDate(startInput.value), e = parseDate(endInput.value);
+            const blocks = getBlocks(s, e);
+            if (blocks.length === 0) { showToast('有効なブロックがありません', 'error'); return }
+
+            try {
+                const newWs = buildSheet(workbook, name, blocks);
+                moveSheetToFront(workbook, newWs);
+                addedSheets.push(name);
+                updateSheetList();
+                updateButtons();
+                showToast(`シート「${name}」を先頭に追加しました`, 'success');
+            } catch (err) {
+                showToast('シート追加エラー: ' + err.message, 'error');
+            }
+        }
+
+        // Helper: move a worksheet to the first position in the workbook
+        function moveSheetToFront(wb, ws) {
+            // ExcelJS sorts worksheets by orderNo property, not by _worksheets array index
+            // Set the new sheet's orderNo to -1 (before all others)
+            // Then re-number all other sheets starting from 0
+            const allSheets = wb.worksheets; // already sorted by orderNo
+            ws.orderNo = -1;
+            let order = 0;
+            // Re-assign orderNo: new sheet = 0, others = 1, 2, 3...
+            allSheets.forEach(s => {
+                if (s === ws) {
+                    s.orderNo = 0;
+                } else {
+                    order++;
+                    s.orderNo = order;
+                }
+            });
+        }
+
+        // Helper: get font color for day of week or holiday
+        function dayColor(dow, date) {
+            if (date && isHoliday(date)) return COL_HOLIDAY;
+            if (dow === 0) return COL_SUN;
+            if (dow === 6) return COL_SAT;
+            return COL_BLK;
+        }
+
+        // Helper: compute border for a cell within the block grid
+        // Position: isFirstRow, isLastRow, isFirstCol(C), isLastCol(P), isWeek1End(I), isWeek2Start(J)
+        function gridBorder(rowPos, colIdx, numDates) {
+            const isTop = (rowPos === 'dateTop');
+            const isDayBottom = (rowPos === 'dayBottom');
+            const isFirstPeriod = (rowPos === 'firstPeriod');
+            const isLastPeriod = (rowPos === 'lastPeriod');
+            const isMidPeriod = (rowPos === 'midPeriod');
+
+            const isFirstCol = (colIdx === 0);
+            const isLastCol = (colIdx === numDates - 1);
+            // Week boundary: col index 6 = Sunday (end of week 1), col index 7 = Monday (start of week 2)
+            const isWeek1End = (colIdx === 6);
+            const isWeek2Start = (colIdx === 7);
+
+            const top = isTop ? B_MEDIUM : (isDayBottom ? B_HAIR : B_HAIR);
+            const bottom = isLastPeriod ? B_MEDIUM : (isDayBottom ? B_THIN_IDX : B_HAIR);
+            const left = isFirstCol ? B_MEDIUM : (isWeek2Start ? B_MEDIUM : B_HAIR);
+            const right = isLastCol ? B_MEDIUM : (isWeek1End ? B_THIN_IDX : B_HAIR);
+
+            // Special: date row top = medium, bottom = hair
+            if (isTop) return { top: B_MEDIUM, bottom: B_HAIR, left, right };
+            // Day row: top = hair, bottom = thin
+            if (isDayBottom) return { top: B_HAIR, bottom: B_THIN_IDX, left, right };
+            // First period: top not needed (comes after day row thin), bottom = hair
+            if (isFirstPeriod) return { bottom: B_HAIR, left, right };
+            // Last period: top = hair, bottom = medium
+            if (isLastPeriod) return { top: B_HAIR, bottom: B_MEDIUM, left, right };
+            // Mid period: top = hair, bottom = hair
+            return { top: B_HAIR, bottom: B_HAIR, left, right };
+        }
+
+        function buildSheet(wb, name, blocks) {
+            const ws = wb.addWorksheet(name, {
+                pageSetup: {
+                    paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1,
+                    margins: { left: .4, right: .4, top: .4, bottom: .4, header: .2, footer: .2 }
+                }
+            });
+
+            // Column widths matching original
+            // Col A: default (~8.43), Col B: 11.125, C-H: default, I: 9, J-O: default, P: 9, Q: 11.5
+            ws.getColumn(2).width = 11.125;
+            ws.getColumn(9).width = 9;
+            ws.getColumn(16).width = 9;
+            ws.getColumn(17).width = 11.5;
+
+            // === Row 1: empty ===
+            // (no content, default height)
+
+            // === Row 2: Header ===
+            ws.getRow(2).height = 25.5;
+            ws.mergeCells('F2:J2');
+            const titleCell = ws.getCell('F2');
+            titleCell.value = '日程表';
+            titleCell.font = { name: FONT_NAME, size: 22, bold: true, color: COL_BLK };
+            titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+            // Name area: K2 = "氏名", L2:N2 merged (blank for name), O2 = "さん"
+            ws.getCell('K2').value = '氏名';
+            ws.getCell('K2').font = { name: FONT_NAME, size: 16, color: COL_BLK };
+            ws.getCell('K2').alignment = { vertical: 'middle' };
+            ws.getCell('K2').border = { bottom: B_THIN_IDX };
+
+            ws.mergeCells('L2:N2');
+            ws.getCell('L2').font = { name: 'UD デジタル 教科書体 N-B', size: 16, color: COL_BLK };
+            ws.getCell('L2').alignment = { horizontal: 'right', vertical: 'middle' };
+            ws.getCell('L2').border = { bottom: B_THIN_IDX };
+
+            // === Student name dropdown from データ sheet ===
+            const dataSheet = wb.getWorksheet('データ');
+            if (dataSheet) {
+                // Extract student names: rows where column B has a grade value
+                const studentNames = [];
+                dataSheet.eachRow((row, rowNumber) => {
+                    const nameVal = row.getCell(1).value;
+                    const gradeVal = row.getCell(2).value;
+                    if (nameVal && gradeVal && typeof nameVal === 'string' && nameVal.trim()) {
+                        studentNames.push(nameVal.trim());
+                    }
+                });
+
+                if (studentNames.length > 0) {
+                    // Write student names to hidden column S (col 19) for validation reference
+                    const listCol = 19;
+                    studentNames.forEach((sname, i) => {
+                        ws.getCell(i + 1, listCol).value = sname;
+                        ws.getCell(i + 1, listCol).font = { name: FONT_NAME, size: 9, color: COL_BLK };
+                    });
+                    // Hide column S
+                    ws.getColumn(listCol).hidden = true;
+                    ws.getColumn(listCol).width = 12;
+
+                    // Add data validation dropdown to L2
+                    ws.getCell('L2').dataValidation = {
+                        type: 'list',
+                        allowBlank: true,
+                        formulae: [`$S$1:$S$${studentNames.length}`]
+                    };
+                }
+            }
+
+            ws.getCell('O2').value = 'さん';
+            ws.getCell('O2').font = { name: 'UD デジタル 教科書体 N-B', size: 16, color: COL_BLK };
+            ws.getCell('O2').alignment = { vertical: 'middle' };
+            ws.getCell('O2').border = { bottom: B_THIN_IDX };
+
+            // === Row 3: empty spacer ===
+            ws.getRow(3).height = 14.25;
+
+            // === Build blocks ===
+            // Each block: 9 rows (dateRow, dayRow, 6 periods, separator)
+            // Block 0 starts at row 4
+            for (let b = 0; b < blocks.length; b++) {
+                const block = blocks[b];
+                const baseRow = 4 + b * 9;
+                const nd = block.dates.length;
+
+                // -- Date row (baseRow) --
+                ws.getRow(baseRow).height = 18;
+                // Merge A(baseRow):B(baseRow+1) - blank merged area for date+day rows
+                ws.mergeCells(baseRow, 1, baseRow + 1, 2);
+                const mergedAB = ws.getCell(baseRow, 1);
+                mergedAB.border = { left: B_MEDIUM, top: B_MEDIUM, bottom: B_THIN_IDX };
+                // B column top border for the merged area
+                ws.getCell(baseRow, 2).border = { top: B_MEDIUM_IDX };
+
+                for (let d = 0; d < nd; d++) {
+                    const col = 3 + d;
+                    const cell = ws.getCell(baseRow, col);
+                    cell.value = block.dates[d];
+                    cell.numFmt = 'm/d;@';
+                    const dow = block.dates[d].getUTCDay();
+                    cell.font = { name: FONT_NAME, size: 11, bold: true, color: dayColor(dow, block.dates[d]) };
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cell.border = gridBorder('dateTop', d, nd);
+                }
+
+                // -- Day-of-week row (baseRow+1) --
+                ws.getRow(baseRow + 1).height = 18;
+                for (let d = 0; d < nd; d++) {
+                    const col = 3 + d;
+                    const cell = ws.getCell(baseRow + 1, col);
+                    const dow = block.dates[d].getUTCDay();
+                    const hName = isHoliday(block.dates[d]);
+                    cell.value = hName || DAY_NAMES[dow];
+                    cell.font = { name: FONT_NAME, size: hName ? 8 : 11, bold: true, color: dayColor(dow, block.dates[d]) };
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cell.border = gridBorder('dayBottom', d, nd);
+                }
+
+                // -- Period rows (baseRow+2 to baseRow+7) --
+                for (let p = 0; p < PERIODS.length; p++) {
+                    const row = baseRow + 2 + p;
+                    ws.getRow(row).height = 30;
+
+                    // Period name in column A
+                    const cellA = ws.getCell(row, 1);
+                    cellA.value = PERIODS[p].name;
+                    cellA.font = { name: FONT_NAME, size: 11, color: COL_BLK };
+                    cellA.alignment = { vertical: 'middle' };
+                    // A column borders: left=medium, right=hair, top/bottom=hair, last=medium bottom
+                    cellA.border = {
+                        left: B_MEDIUM,
+                        right: B_HAIR,
+                        top: (p === 0 ? undefined : B_HAIR),
+                        bottom: (p === PERIODS.length - 1 ? B_MEDIUM : B_HAIR)
+                    };
+
+                    // Time in column B
+                    const cellB = ws.getCell(row, 2);
+                    cellB.value = PERIODS[p].time;
+                    cellB.font = { name: FONT_NAME, size: 10, color: COL_BLK };
+                    cellB.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cellB.border = {
+                        left: B_HAIR,
+                        top: (p === 0 ? undefined : B_HAIR),
+                        bottom: (p === PERIODS.length - 1 ? B_MEDIUM : B_HAIR)
+                    };
+
+                    // Grid cells C-P
+                    const rowPos = p === 0 ? 'firstPeriod' : (p === PERIODS.length - 1 ? 'lastPeriod' : 'midPeriod');
+                    for (let d = 0; d < nd; d++) {
+                        const col = 3 + d;
+                        const cell = ws.getCell(row, col);
+                        cell.alignment = { vertical: 'middle' };
+                        cell.border = gridBorder(rowPos, d, nd);
+                        // Grid cells get a large font for handwriting (matching original size 22 for first week, 11 for second)
+                        const dow = block.dates[d].getUTCDay();
+                        cell.font = { name: FONT_NAME, size: 22, color: dayColor(dow, block.dates[d]) };
+                    }
+                }
+
+                // Separator row
+                ws.getRow(baseRow + 8).height = 30;
+            }
+
+            // === Footer ===
+            const footerBase = 4 + blocks.length * 9;
+            ws.getRow(footerBase).height = 15;
+            ws.getRow(footerBase + 1).height = 14.45;
+
+            // Note
+            ws.getCell(footerBase, 2).value = '※出席できない時間帯に斜線を入れて提出して下さい。';
+            ws.getCell(footerBase, 2).font = { name: '小塚ゴシック Pro B', size: 10, color: COL_BLK };
+
+            // Legend box: 休講日 (yellow)
+            ws.getCell(footerBase, 12).border = { top: B_MEDIUM_IDX, bottom: B_MEDIUM_IDX, left: B_MEDIUM_IDX, right: B_MEDIUM_IDX };
+            ws.getCell(footerBase, 12).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' }, bgColor: { indexed: 64 } };
+            ws.getCell(footerBase, 13).value = 'ベストワン通常授業休講日';
+            ws.getCell(footerBase, 13).font = { name: FONT_NAME, size: 11, color: COL_BLK };
+
+            // Legend box: 休業日 (gray)
+            ws.getCell(footerBase + 1, 12).border = { top: B_MEDIUM_IDX, bottom: B_MEDIUM_IDX, left: B_MEDIUM_IDX, right: B_MEDIUM_IDX };
+            ws.getCell(footerBase + 1, 12).fill = { type: 'pattern', pattern: 'solid', fgColor: { theme: 0, tint: -0.15 }, bgColor: { indexed: 64 } };
+            ws.getCell(footerBase + 1, 13).value = '校舎休業日(特別授業の開講有，不定期)';
+            ws.getCell(footerBase + 1, 13).font = { name: FONT_NAME, size: 11, color: COL_BLK };
+
+            // Submission deadline
+            ws.getRow(footerBase + 3).height = 14.25;
+            ws.getCell(footerBase + 3, 2).value = '提出〆切：　　月　　　日';
+            ws.getCell(footerBase + 3, 2).font = { name: FONT_NAME, size: 11, bold: true, underline: true, color: COL_BLK };
+
+            // Subject legend
+            const legends = ['R：通常授業', 'M：数学', 'E：英語', 'J：国語', 'S：理科', 'SS：社会', 'E：英検'];
+            legends.forEach((l, i) => {
+                ws.getCell(footerBase + 3 + i, 13).value = l;
+                ws.getCell(footerBase + 3 + i, 13).font = { name: FONT_NAME, size: 11, color: COL_BLK };
+            });
+
+            return ws;
+        }
+
+        // ===== Download =====
+        async function downloadFile() {
+            if (!workbook) { showToast('ワークブックがありません', 'error'); return }
+            try {
+                const buf = await workbook.xlsx.writeBuffer();
+                const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = originalFileName;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('ダウンロードを開始しました', 'success');
+            } catch (err) {
+                showToast('ダウンロードエラー: ' + err.message, 'error');
+            }
+        }
+
+        // ===== UI Helpers =====
+        function updateSheetList() {
+            const card = document.getElementById('sheetListCard');
+            const list = document.getElementById('sheetList');
+            if (!workbook) { card.style.display = 'none'; return }
+            card.style.display = 'block';
+            const names = workbook.worksheets.map(ws => ws.name);
+            list.innerHTML = names.map(n => {
+                const isNew = addedSheets.includes(n);
+                return `<span class="sheet-tag ${isNew ? 'new' : ''}"><span class="dot"></span>${n}${isNew ? ' (新規)' : ''}</span>`;
+            }).join('');
+        }
+
+        function updateButtons() {
+            const hasFile = !!workbook;
+            const hasRange = startInput.value && endInput.value && sheetNameInput.value.trim();
+            document.getElementById('addBtn').disabled = !hasRange;
+            document.getElementById('downloadBtn').disabled = !hasFile || addedSheets.length === 0;
+        }
+
+        function showToast(msg, type = 'info') {
+            const el = document.createElement('div');
+            el.className = 'toast ' + type; el.textContent = msg;
+            document.body.appendChild(el);
+            setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 400) }, 3000);
+        }
+    </script>
+</body>
+
+</html>
